@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+# =========================================
+# 🧩 Termux Full Setup Script (বাংলা সংস্করণ)
+# GitHub Repo Name: HR1813
+# নিজের কাস্টম কমান্ড তৈরি করবে: hr1813
+# =========================================
+
+import os
+import sys
+import subprocess
+import shutil
+import json
+from getpass import getpass
+
+# 🏠 হোম ফোল্ডারের পথ সেট করা
+HOME = os.path.expanduser("~")
+BIN_DIR = os.path.join(HOME, "bin")
+REPO_NAME = "HR1813"
+LOCAL_REPO_DIR = os.path.join(HOME, REPO_NAME)
+
+# 🔧 কমান্ড চালানোর ফাংশন
+def run(cmd, check=True, capture=False, env=None):
+    if isinstance(cmd, list):
+        pass
+    else:
+        cmd = cmd.split()
+    try:
+        if capture:
+            return subprocess.check_output(cmd, env=env).decode().strip()
+        else:
+            subprocess.check_call(cmd, env=env)
+    except subprocess.CalledProcessError:
+        print(f"[⚠️] কমান্ড ব্যর্থ হয়েছে: {' '.join(cmd)}")
+        if check:
+            sys.exit(1)
+
+# 🔍 Termux পরিবেশ কিনা চেক করা
+def is_termux():
+    return "com.termux" in os.environ.get("PREFIX", "")
+
+# 📦 প্যাকেজ ইন্সটল করা
+def install_packages(packages):
+    print("[*] প্রয়োজনীয় প্যাকেজ ইনস্টল করা হচ্ছে...")
+    if shutil.which("pkg"):
+        pkg_cmd = "pkg install -y"
+    elif shutil.which("apt"):
+        pkg_cmd = "apt install -y"
+    else:
+        print("[!] pkg/apt পাওয়া যায়নি। ইনস্টল স্কিপ করা হচ্ছে।")
+        return
+    run(f"{pkg_cmd} {' '.join(packages)}")
+
+# 🛠️ ~/bin PATH-এ যোগ করা
+def ensure_bin_in_path():
+    shell_profile = os.path.join(HOME, ".profile")
+    path_line = f'export PATH="$HOME/bin:$PATH"'
+    if not os.path.isdir(BIN_DIR):
+        print(f"[*] {BIN_DIR} ফোল্ডার তৈরি করা হচ্ছে...")
+        os.makedirs(BIN_DIR, exist_ok=True)
+    if os.path.exists(shell_profile):
+        with open(shell_profile, "r") as f:
+            content = f.read()
+    else:
+        content = ""
+    if path_line not in content:
+        print("[*] ~/.profile ফাইলে PATH যোগ করা হচ্ছে...")
+        with open(shell_profile, "a") as f:
+            f.write("\n# HR1813 setup\n" + path_line + "\n")
+    os.environ["PATH"] = f"{BIN_DIR}:{os.environ.get('PATH','')}"
+
+# ⚙️ hr1813 কমান্ড তৈরি করা
+def create_hr1813_command():
+    cmd_path = os.path.join(BIN_DIR, "hr1813")
+    script = """#!/usr/bin/env bash
+# -------------------------------------
+# 🌐 HR1813 কাস্টম কমান্ড
+# -------------------------------------
+
+echo "🌀 HR1813 চালু হয়েছে!"
+echo "📅 তারিখ: $(date)"
+echo "👤 ইউজার: $(whoami)"
+echo ""
+echo "🛠️ Termux দ্রুত চেক চলছে..."
+if command -v pkg >/dev/null 2>&1; then
+    echo "✅ pkg কমান্ড পাওয়া গেছে!"
+else
+    echo "❌ pkg পাওয়া যায়নি!"
+fi
+"""
+    with open(cmd_path, "w") as f:
+        f.write(script)
+    os.chmod(cmd_path, 0o755)
+    print(f"[*] কাস্টম কমান্ড তৈরি হয়েছে: {cmd_path}")
+
+# 🧱 Git লোকাল রেপো সেটআপ
+def init_local_repo():
+    if not os.path.exists(LOCAL_REPO_DIR):
+        os.makedirs(LOCAL_REPO_DIR, exist_ok=True)
+    # README ও .gitignore তৈরি করা
+    with open(os.path.join(LOCAL_REPO_DIR, "README.md"), "w") as f:
+        f.write(f"# {REPO_NAME}\n\nTermux সেটআপ স্ক্রিপ্ট ও কাস্টম কমান্ড।\n")
+    with open(os.path.join(LOCAL_REPO_DIR, ".gitignore"), "w") as f:
+        f.write("__pycache__/\n*.pyc\n*.pyo\n")
+
+    # bin ফোল্ডারে hr1813 কপি করা
+    example_bin_dir = os.path.join(LOCAL_REPO_DIR, "bin")
+    os.makedirs(example_bin_dir, exist_ok=True)
+    shutil.copy(os.path.join(BIN_DIR, "hr1813"), os.path.join(example_bin_dir, "hr1813"))
+
+    # Git init ও প্রথম কমিট
+    os.chdir(LOCAL_REPO_DIR)
+    run("git init")
+    name = run("git config --get user.name", capture=True) or input("Git user.name দিন: ")
+    email = run("git config --get user.email", capture=True) or input("Git user.email দিন: ")
+    run(f'git config user.name "{name}"')
+    run(f'git config user.email "{email}"')
+    run("git add .")
+    run('git commit -m "প্রথম কমিট: HR1813 Termux সেটআপ"')
+    print("[*] লোকাল Git রেপো প্রস্তুত ✅")
+
+# ☁️ GitHub রেপো তৈরি ও পুশ করা
+def create_github_repo_and_push():
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        use_it = input("GitHub রেপো বানাতে চাও? (Y/n): ").strip().lower() or "y"
+        if use_it.startswith("n"):
+            print("[*] GitHub ধাপে স্কিপ করা হচ্ছে।")
+            return
+        token = getpass("GitHub Token দিন (না দিলে স্কিপ হবে): ").strip()
+        if not token:
+            print("[*] স্কিপ করা হচ্ছে।")
+            return
+
+    import urllib.request
+    payload = {"name": REPO_NAME, "description": "Termux setup with HR1813 command", "private": False}
+    data = json.dumps(payload).encode()
+    req = urllib.request.Request("https://api.github.com/user/repos", data=data, method="POST")
+    req.add_header("Authorization", f"token {token}")
+    req.add_header("User-Agent", "HR1813-Termux-Setup")
+
+    try:
+        with urllib.request.urlopen(req) as resp:
+            info = json.loads(resp.read().decode())
+            clone_url = info.get("clone_url")
+            print("[*] GitHub রেপো তৈরি হয়েছে:", clone_url)
+    except Exception as e:
+        print("[!] GitHub রেপো তৈরি ব্যর্থ:", e)
+        return
+
+    os.chdir(LOCAL_REPO_DIR)
+    run("git remote add origin " + clone_url)
+    run("git push -u origin master", check=False)
+    print("[*] GitHub এ পুশ শেষ ✅")
+
+# 🏁 মূল ফাংশন
+def main():
+    print("=== 🧩 HR1813 Termux Setup শুরু হচ্ছে ===")
+
+    if not is_termux():
+        print("[⚠️] সতর্কতা: Termux সনাক্ত হয়নি, তবুও চলবে।")
+
+    install_packages(["git", "python", "curl", "wget", "nano"])
+    ensure_bin_in_path()
+    create_hr1813_command()
+    init_local_repo()
+    create_github_repo_and_push()
+
+    print("\n✅ সব ধাপ শেষ!")
+    print("👉 এখন এই কমান্ড চালাও:")
+    print("   source ~/.profile")
+    print("   hr1813")
+    print("🎉 তোমার নিজের কমান্ড এখন Termux-এ প্রস্তুত!")
+
+if __name__ == "__main__":
+    main()
